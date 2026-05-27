@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Snake</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #1a1a2e;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      font-family: 'Segoe UI', sans-serif;
+      color: #eee;
+      user-select: none;
+    }
+
+    h1 {
+      font-size: 2.5rem;
+      letter-spacing: 6px;
+      color: #4ecca3;
+      margin-bottom: 12px;
+      text-transform: uppercase;
+    }
+
+    #scoreboard {
+      display: flex;
+      gap: 40px;
+      margin-bottom: 20px;
+      font-size: 1rem;
+      color: #aaa;
+    }
+
+    #scoreboard span { color: #fff; font-weight: bold; font-size: 1.2rem; }
+
+    #canvas {
+      border: 2px solid #4ecca3;
+      border-radius: 4px;
+      box-shadow: 0 0 30px #4ecca340;
+      display: block;
+    }
+
+    #message {
+      margin-top: 20px;
+      font-size: 1rem;
+      color: #888;
+      height: 24px;
+    }
+
+    #message.active { color: #4ecca3; font-weight: bold; font-size: 1.1rem; }
+
+    #controls {
+      margin-top: 20px;
+      display: grid;
+      grid-template-columns: repeat(3, 44px);
+      grid-template-rows: repeat(2, 44px);
+      gap: 6px;
+    }
+
+    .btn {
+      background: #16213e;
+      border: 2px solid #4ecca350;
+      border-radius: 8px;
+      color: #4ecca3;
+      font-size: 1.2rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s;
+    }
+
+    .btn:active { background: #4ecca320; }
+    .btn-up    { grid-column: 2; grid-row: 1; }
+    .btn-left  { grid-column: 1; grid-row: 2; }
+    .btn-down  { grid-column: 2; grid-row: 2; }
+    .btn-right { grid-column: 3; grid-row: 2; }
+  </style>
+</head>
+<body>
+
+<h1>Snake</h1>
+
+<div id="scoreboard">
+  Score : <span id="score">0</span>
+  &nbsp;&nbsp;|&nbsp;&nbsp;
+  Meilleur : <span id="best">0</span>
+</div>
+
+<canvas id="canvas" width="400" height="400"></canvas>
+
+<div id="message" class="active">Appuie sur une touche pour commencer</div>
+
+<div id="controls">
+  <button class="btn btn-up"    onclick="setDir(0,-1)">▲</button>
+  <button class="btn btn-left"  onclick="setDir(-1,0)">◀</button>
+  <button class="btn btn-down"  onclick="setDir(0,1)">▼</button>
+  <button class="btn btn-right" onclick="setDir(1,0)">▶</button>
+</div>
+
+<script>
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d');
+  const CELL = 20;
+  const COLS = canvas.width / CELL;
+  const ROWS = canvas.height / CELL;
+
+  let snake, dir, next, food, score, best = 0, loop, started = false, dead = false;
+
+  function init() {
+    snake = [{x:10, y:10},{x:9,y:10},{x:8,y:10}];
+    dir  = {x:1, y:0};
+    next = {x:1, y:0};
+    score = 0;
+    dead = false;
+    placeFood();
+    updateScore();
+    draw();
+  }
+
+  function placeFood() {
+    do {
+      food = {x: Math.floor(Math.random()*COLS), y: Math.floor(Math.random()*ROWS)};
+    } while (snake.some(s => s.x===food.x && s.y===food.y));
+  }
+
+  function tick() {
+    dir = next;
+    const head = {x: snake[0].x + dir.x, y: snake[0].y + dir.y};
+
+    if (head.x < 0 || head.x >= COLS || head.y < 0 || head.y >= ROWS
+        || snake.some(s => s.x===head.x && s.y===head.y)) {
+      gameOver(); return;
+    }
+
+    snake.unshift(head);
+
+    if (head.x === food.x && head.y === food.y) {
+      score++;
+      if (score > best) best = score;
+      updateScore();
+      placeFood();
+    } else {
+      snake.pop();
+    }
+
+    draw();
+  }
+
+  function draw() {
+    ctx.fillStyle = '#0f3460';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Grid dots
+    ctx.fillStyle = '#ffffff08';
+    for (let x = 0; x < COLS; x++)
+      for (let y = 0; y < ROWS; y++) {
+        ctx.beginPath();
+        ctx.arc(x*CELL+CELL/2, y*CELL+CELL/2, 1, 0, Math.PI*2);
+        ctx.fill();
+      }
+
+    // Food
+    const fx = food.x*CELL, fy = food.y*CELL;
+    ctx.fillStyle = '#e94560';
+    ctx.beginPath();
+    ctx.arc(fx+CELL/2, fy+CELL/2, CELL/2-2, 0, Math.PI*2);
+    ctx.fill();
+
+    // Snake
+    snake.forEach((s, i) => {
+      const t = 1 - i / snake.length;
+      ctx.fillStyle = `hsl(${160 + i*2}, 80%, ${35 + t*25}%)`;
+      ctx.beginPath();
+      ctx.roundRect(s.x*CELL+1, s.y*CELL+1, CELL-2, CELL-2, 4);
+      ctx.fill();
+    });
+
+    // Eyes on head
+    const h = snake[0];
+    ctx.fillStyle = '#fff';
+    const ex = dir.x === 0 ? [-4, 4] : [dir.x > 0 ? 6 : -6, dir.x > 0 ? 6 : -6];
+    const ey = dir.y === 0 ? [-4, 4] : [dir.y > 0 ? 6 : -6, dir.y > 0 ? 6 : -6];
+    const exOff = dir.y !== 0 ? [-4,4] : [0,0];
+    const eyOff = dir.x !== 0 ? [-4,4] : [0,0];
+    for (let i = 0; i < 2; i++) {
+      ctx.beginPath();
+      ctx.arc(h.x*CELL+CELL/2 + exOff[i], h.y*CELL+CELL/2 + eyOff[i], 2.5, 0, Math.PI*2);
+      ctx.fill();
+    }
+  }
+
+  function gameOver() {
+    dead = true;
+    clearInterval(loop);
+    started = false;
+
+    ctx.fillStyle = '#000000aa';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#e94560';
+    ctx.font = 'bold 2rem Segoe UI';
+    ctx.textAlign = 'center';
+    ctx.fillText('Game Over', canvas.width/2, canvas.height/2 - 16);
+    ctx.fillStyle = '#fff';
+    ctx.font = '1rem Segoe UI';
+    ctx.fillText(`Score : ${score}`, canvas.width/2, canvas.height/2 + 20);
+
+    msg('Appuie sur Espace ou Entrée pour rejouer', true);
+  }
+
+  function start() {
+    if (started) return;
+    init();
+    started = true;
+    msg('', false);
+    clearInterval(loop);
+    loop = setInterval(tick, 120);
+  }
+
+  function updateScore() {
+    document.getElementById('score').textContent = score;
+    document.getElementById('best').textContent  = best;
+  }
+
+  function msg(text, active) {
+    const el = document.getElementById('message');
+    el.textContent = text;
+    el.className = active ? 'active' : '';
+  }
+
+  function setDir(x, y) {
+    if (!started) { start(); return; }
+    if ((x !== 0 && dir.x !== 0) || (y !== 0 && dir.y !== 0)) return;
+    next = {x, y};
+  }
+
+  document.addEventListener('keydown', e => {
+    if (!started && (e.code==='Space'||e.code==='Enter')) { start(); return; }
+    const map = {
+      ArrowUp:    [0,-1], ArrowDown:  [0,1],
+      ArrowLeft: [-1,0],  ArrowRight: [1,0],
+      KeyW:       [0,-1], KeyS:       [0,1],
+      KeyA:      [-1,0],  KeyD:       [1,0],
+    };
+    const d = map[e.code];
+    if (d) { e.preventDefault(); setDir(...d); }
+  });
+
+  init();
+</script>
+</body>
+</html>
